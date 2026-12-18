@@ -11,13 +11,15 @@ coverage
 # Secrets are injected at runtime via compose env_file, never baked into a layer.
 .env
 .env.local
+.subtitles
+subtitles
 
 # Dev-only tooling that the production image never runs.
 #
 # `scripts` is deliberately NOT excluded: src/lib/caption-search.ts imports
 # scripts/lib/subtitle-terminology, which in turn loads its .json glossary, so
-# the build needs both in context. Only .next/standalone is copied into the
-# runtime image, so nothing here reaches the final layer regardless.
+# the build needs both in context. The runner also uses the bundled VPS
+# credential receiver. The desktop helper stays outside the runtime image.
 drizzle
 drizzle.config.ts
 **/*.test.ts

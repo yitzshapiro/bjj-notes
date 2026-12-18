@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Captions, History, LogOut, Map, Menu, Search, Swords, Target, X } from "lucide-react";
+import { BookOpen, Captions, History, LogOut, Map, Menu, Search, Swords, Target, X, CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { ThemeToggle } from "./theme-toggle";
 import styles from "./app-header.module.css";
@@ -14,6 +14,7 @@ type AppHeaderProps = {
 };
 
 const navItems = [
+  { href: "/train", label: "Train", icon: CalendarDays },
   { href: "/library", label: "Library", icon: BookOpen },
   { href: "/divisions", label: "Divisions", icon: Search },
   { href: "/plans", label: "Plans", icon: Map },
@@ -30,7 +31,7 @@ export function AppHeader({ compact = false, title, trailing }: AppHeaderProps) 
   return (
     <header className={`app-header ${compact ? "app-header--compact" : ""}`}>
       <div className="app-header__inner">
-        <Link className="brand" href="/library" aria-label="BJJ Notes library">
+        <Link className="brand" href="/train" aria-label="BJJ Notes training">
           <span className="brand__mark" aria-hidden="true">
             <BookOpen size={16} strokeWidth={2.4} />
           </span>

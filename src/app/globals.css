@@ -402,7 +402,7 @@ button.time-chip:hover { color: var(--foreground); }
   .video-cue { animation: none; opacity: 1; }
 }
 
-.player-bar { max-width: 1100px; margin: 10px auto 0; padding: 0 2px; display: flex; align-items: center; gap: 10px; }
+.player-bar { max-width: 1100px; margin: 10px auto 0; padding: 0 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .player-bar__group { display: flex; align-items: center; gap: 6px; }
 .player-bar .button.is-active { border-color: var(--border-strong); background: var(--accent); }
 

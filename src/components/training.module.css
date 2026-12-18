@@ -1,0 +1,123 @@
+.main {
+  width: min(100%, 1140px);
+  margin: auto;
+  padding: 34px clamp(18px, 4vw, 44px) 86px;
+  overflow-wrap: anywhere;
+}
+.main :is(h1, h2, p), .dialog :is(h2, p) { margin: 0; }
+.main h1 { font-size: 28px; letter-spacing: -.04em; }
+.main h2, .dialog h2 { font-size: 17px; line-height: 1.35; }
+.heading, .between, .actions, .options, .tabs, .tabs a, .caption, .play, .rowButton {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.heading, .between { justify-content: space-between; flex-wrap: wrap; }
+.actions, .options { flex-wrap: wrap; }
+.actions > :is(input, select) { width: auto; min-width: 0; max-width: 100%; }
+.actions label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+.actions input[type=checkbox] { accent-color: var(--primary); width: 15px; height: 15px; margin: 0; }
+.options > button { flex: 1 1 auto; min-height: 40px; }
+.tabs { margin: 22px 0 24px; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs a {
+  position: relative;
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  transition: color .15s;
+}
+.tabs a[aria-current], .tabs a:hover { color: var(--foreground); }
+.tabs a[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: currentColor; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 32%); align-items: start; gap: 24px; }
+.stack, .panel, .feature, .list, .row, .source, .topic {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 14px;
+}
+.stack { gap: 20px; }
+.stack p, .dialog p, .notice { font-size: 14px; line-height: 1.65; color: var(--muted-foreground); }
+.stack small, .dialog small, .feature small { color: var(--muted-foreground); font-size: 12px; line-height: 1.55; }
+.panel, .feature, .list {
+  padding: clamp(16px, 2.5vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+}
+.panel > label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
+.panel > label :is(input,textarea) { font-weight: 400; }
+.feature { padding: clamp(18px, 3.2vw, 32px); gap: 18px; }
+.feature h2 { font-size: clamp(24px, 3vw, 32px); line-height: 1.18; letter-spacing: -.04em; text-wrap: balance; }
+.feature > p { font-size: 16px; color: var(--foreground); }
+.inset { background: var(--sidebar); border: 1px solid var(--border); border-radius: 10px; padding: 15px 17px; line-height: 1.55; }
+.inset p { margin-top: 5px; color: var(--foreground); }
+.caption { font-size: 11px; letter-spacing: .07em; font-weight: 650; text-transform: uppercase; color: var(--muted-foreground); line-height: 1.5; }
+.feature .caption { color: var(--success); }
+.dot, .on { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--subtle-foreground); }
+.on { background: var(--success); }
+.play { font-size: 13px; font-weight: 600; line-height: 1.5; }
+.preview { display: grid; min-width: 0; gap: 10px; }
+.preview .play { padding: 0; background: none; border: 0; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.play span { font-size: 12px; font-variant-numeric: tabular-nums; background: var(--muted); padding: 2px 6px; border-radius: 5px; }
+.play:hover, .link, .reference { text-decoration: underline; text-underline-offset: 3px; }
+.link { font-size: 13px; }
+.list { gap: 10px; }
+.source, .row { padding: 14px 0 4px; gap: 10px; border-top: 1px solid var(--border); scroll-margin-top: 80px; }
+.source:target { background: var(--star-soft); }
+.source summary { font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
+.source p { margin: 8px 0; }
+.notes { white-space: pre-line; }
+.reference { color: var(--foreground); font-weight: 600; }
+.rowButton {
+  width: 100%; padding: 12px 0; text-align: left;
+  background: none; border: 0; cursor: pointer;
+  font-size: 13px; font-weight: 550; line-height: 1.5;
+}
+.rowButton + .rowButton { border-top: 1px solid var(--border); }
+.rowButton > svg:last-child { margin-left: auto; color: var(--muted-foreground); }
+.rowButton:hover > svg:last-child { color: var(--foreground); }
+.rowButton:hover { text-decoration: underline; text-underline-offset: 3px; }
+.topic { gap: 4px; }
+.topic small { font-weight: 400; }
+.timeline { display: flex; gap: 4px; margin-top: 4px; }
+.timeline span { height: 8px; width: 8px; border-radius: 50%; }
+.hit { background: var(--success); }
+.missed { background: var(--star); }
+.absent { border: 1px solid var(--subtle-foreground); }
+.result { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(120px, .9fr) minmax(0, 1fr) 30px; align-items: center; gap: 6px; }
+.result > :is(select, input) { min-width: 0; }
+.dialog { color: var(--foreground); background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-lg); border-radius: 16px; width: min(92vw, 450px); max-height: 88dvh; padding: 22px; }
+.dialog::backdrop { background: var(--overlay); }
+.dialog > * + * { margin-top: 16px; }
+.dialog .stack { gap: 14px; }
+.dialog strong { overflow-wrap: anywhere; }
+.main .notice { padding: 12px 16px; background: var(--star-soft); border-radius: 8px; color: var(--star); margin-bottom: 12px; }
+.stack p[role=alert], .dialog p[role=alert] { color: var(--destructive); }
+@media (max-width: 920px) {
+  .grid { grid-template-columns: minmax(0,1fr); }
+  .main { max-width: 800px; }
+}
+@media (max-width: 620px) {
+  .main { padding: 22px 14px 64px; }
+  .main h1 { font-size: 24px; }
+  .tabs { justify-content: space-between; gap: 0; margin: 14px 0 20px; }
+  .tabs a { justify-content: center; flex: 1; padding: 12px 3px; gap: 4px; }
+  .tabs a svg { display: none; }
+  .stack, .grid { gap: 14px; }
+  .result { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 28px; }
+  .result input { grid-column: span 2; }
+  .result button { grid-column: 3; grid-row: 1; }
+  .result select:nth-child(2) { grid-column: 1; }
+  .main :is(input,textarea,select) { font-size: 16px; }
+  .stack :global(.button) { min-height: 38px; white-space: normal; }
+  .stack :global(.text-button) { min-height: 34px; }
+}
+@media (max-width: 380px) {
+  .result { grid-template-columns: minmax(0,1fr) 28px; }
+  .result input { grid-column: 1; }
+  .result select { grid-column: 1 / -1 !important; }
+  .result button { grid-column: 2; }
+}

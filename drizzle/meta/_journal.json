@@ -50,6 +50,13 @@
       "when": 1788643605494,
       "tag": "0006_magenta_the_hand",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797622387635,
+      "tag": "0007_training",
+      "breakpoints": true
     }
   ]
 }

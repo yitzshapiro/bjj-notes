@@ -5,15 +5,16 @@
 BJJ Notes is a local-first-in-usage, server-backed Next.js application. The browser provides the responsive library, video, and note-taking experience; the Next.js server keeps Google and Neon credentials out of browser code; Google Drive remains the source of truth for media and hierarchy; and Neon Postgres stores durable study state.
 
 ```text
-Browser on localhost
+Browser on localhost or HTTPS via Caddy
         │ session requests, library actions, notes, progress
         ▼
 Next.js server + Auth.js
         ├── Google OAuth identity and read-only Drive API
+        ├── Optional OpenAI coaching using ChatGPT plan access or an API key
         └── Drizzle ORM → Neon Postgres
 ```
 
-No deployment is required. In the intended setup, both the browser and Next.js process run on the user's computer while Google and Neon remain external services.
+Next.js runs locally or in the single-user VPS container. Google and Neon remain external services.
 
 ## Responsibilities
 
@@ -120,6 +121,8 @@ Sync is metadata-only. The database does not store video bytes, and a synchroniz
 
 ## Authentication and authorization
 
+### App access
+
 The authorization layers are intentionally separate:
 
 1. Google authenticates the account and grants Drive read-only consent.
@@ -128,6 +131,12 @@ The authorization layers are intentionally separate:
 4. Drive operations remain limited by both Google's read-only scope and the account's existing Drive permissions.
 
 An empty allowlist fails closed. The OAuth flow requests offline access so the server can refresh short-lived access tokens; refresh failure should return the user to sign-in rather than exposing credentials or silently bypassing Drive checks.
+
+### Optional ChatGPT connection
+
+The [desktop helper](../scripts/connect-coach.ts) opens one SSH channel to the [container receiver](../scripts/coach-vps.ts). The receiver creates or reuses the VPS installation ID, selects a registration and issues a one-use nonce. The desktop completes OAuth with PKCE on a temporary loopback port. After approval, it sends the fresh session on the same SSH channel through standard input. There is no web endpoint for importing tokens.
+
+The receiver verifies the signed ID token, nonce, registration and access to the model catalog before saving. The VPS owns refreshes. Next.js and the receiver share the same per-owner account file under `BJJ_COACH_DIR`, with exclusive locking and atomic file replacement. The browser gets account labels and status only. See [setup and storage](../README.md#personal-vps).
 
 ## State and write behavior
 
@@ -149,10 +158,12 @@ Markdown favors human reading. JSON retains structured IDs, seconds, flags, and 
 
 | Boundary | Sensitive data | Control |
 | --- | --- | --- |
-| Browser ↔ local Next.js server | Session and personal notes | Authenticated routes, validated payloads, same-origin requests. |
+| Browser ↔ Next.js server | Session and personal notes | HTTPS on the VPS, authenticated routes, validated payloads, same-origin requests. |
+| Desktop helper ↔ personal VPS | Selected ChatGPT session | Verified SSH host, private stdin pipe, restricted Docker volume. |
+| Next.js server ↔ OpenAI | Selected excerpts, questions and optional journal content | Server-side credentials, explicit AI actions, no video uploads. |
 | Next.js server ↔ Google | Access/refresh tokens and video content | Server-only tokens, exact OAuth callback, read-only scope. |
 | Next.js server ↔ Neon | Notes, progress, Drive metadata | Server-only TLS connection string and migrations. |
-| Local environment | OAuth secret, Auth.js secret, database credentials | Uncommitted `.env.local`, OS account protection, secret rotation. |
+| Server environment | OAuth secret, Auth.js secret, database credentials | Private environment files, OS account protection, secret rotation. |
 
 The app is single-user by design, but local-only operation does not remove the need for authorization. Every server operation must continue to validate the session; the email allowlist must remain configured; and exports should be treated as personal data once downloaded.
 

@@ -17,6 +17,7 @@ import {
   nextStatusTarget,
 } from "@/lib/game-status";
 import { AppHeader } from "./app-header";
+import { GameMap } from "./game-map";
 import { studyHref } from "./division-row";
 import { ErrorState, LoadingState } from "./ui";
 
@@ -257,6 +258,7 @@ export function GameClient() {
                 <p>The techniques you are actually trying to land, and the record of when they worked.</p>
               </div>
             </div>
+            <GameMap entries={entries} />
             <div className="empty-state">
               <span>
                 <Swords size={20} />
@@ -298,6 +300,7 @@ export function GameClient() {
               </div>
             </div>
 
+            <GameMap entries={entries} />
             {error ? (
               <div className="plan-inline-error" role="alert">
                 {error}

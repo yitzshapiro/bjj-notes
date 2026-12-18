@@ -2,10 +2,12 @@
 
 BJJ Notes is a private, single-user video study notebook for a Google Drive library. It mirrors one configured Drive folder without renaming or flattening it, remembers playback progress in Neon Postgres, and keeps timestamped notes, running notes, divisions, and focused/starred sections beside each video.
 
-The app is intended to run locally. It does not need to be deployed or made available to other users.
+Run it locally or on your own single-user VPS with Docker Compose and Caddy. The same Google email allowlist applies in both setups.
 
 ## What it does
 
+- Opens **Train** after sign-in with a class objective, a training journal, a library coach and video review.
+- Links a personal decision map to My Game and tracks outcomes in positional rounds, rolling and competition.
 - Signs in with Google OAuth and rejects every account except one configured email address.
 - Requests Google Drive read-only access.
 - Mirrors the exact folder and video names beneath one configured parent folder.
@@ -19,6 +21,50 @@ The app is intended to run locally. It does not need to be deployed or made avai
 - Supports desktop and mobile layouts.
 
 BJJ Notes does not upload, rename, move, edit, or delete anything in Google Drive. The Drive folder remains the source of truth for the video hierarchy; Neon stores app state and a metadata index.
+
+## Training
+
+Existing installations need [migration 0007](drizzle/0007_training.sql) before using the updated app. Check the configured database before running `pnpm db:migrate`. The migration creates training records and links hits to their journal session. Existing hits are preserved. No video reimport or retranscription is required.
+
+1. **Today** shows a pinned objective first, then recurring problems, Focus or an available plan step. Edit the cue and mat test to fit class. Tap an outcome after training to prefill the journal.
+2. **Coach** searches indexed transcripts and tagged divisions. Ask “They keep pulling their elbow out of my shoulder crunch” and play the relevant moments inline. Video notes are optional. With AI enabled, **Build a lesson** adds source-linked coaching points and a suggested partner drill. **Train this next** replaces the current objective and keeps the referenced clips.
+3. **Journal** accepts text, keyboard dictation or browser speech recognition where available. Review suggested outcomes, adjust the date and context, and optionally link each result to My Game. AI analysis runs only when requested. Saving a session records one hit for each linked technique that worked. Deleting a session removes its linked hits. Undoing a hit in My Game leaves the journal as written.
+4. **Review** pauses a clip at a decision. Predict the response, reveal it and grade yourself. Four starter questions appear when the associated files match unique library titles. Choose **Quiz here** or **Compare** in the study player to use the current timestamp. **Side by side** pairs a Drive instructional with a Drive or device recording. Local media stays on the device and must be selected again when reopening the comparison.
+5. **My Game** includes a map. Add a position, then a branch for each partner reaction. Attach a technique, timestamped lessons, external HTTPS links or a correction. Unanswered branches become gaps that can be opened in Coach.
+
+Trends cover the latest 12 sessions against resistance. Each topic counts once per session. A success takes precedence over a miss, and a miss takes precedence over no opportunity. Drilling is excluded. These are self-reported session outcomes, not a count of individual attempts.
+
+### OpenAI connection
+
+Library search works without an AI provider. Google sign-in still controls access to your app and Drive. Eligible ChatGPT accounts can authorize coaching against their plan without an API key, new Google redirect, or OpenAI client secret.
+
+#### Personal VPS
+
+1. Deploy the updated Docker image **and** Compose file. The existing `bjj-deploy` script pulls from Git, so the changes must be on the VPS checkout's upstream branch first. Keep the same Compose project name to reuse the volume.
+2. On your Mac, open Terminal in this project with dependencies installed (`pnpm install`). Replace `user@your-vps` with your existing SSH alias or login. Use a trusted host already in `known_hosts` with key-based, noninteractive access to `docker exec` on the `bjj-notes` container. For a custom port, configure an SSH alias.
+
+   ```sh
+   pnpm coach:connect user@your-vps
+   ```
+
+3. Check the server name in the browser, choose **Continue with ChatGPT** and approve the account and workspace you want. Keep Terminal open until it confirms the connection. The helper uses a temporary callback on `127.0.0.1` on your Mac. You don't need a local copy of the website running, a new public port, or a token to paste.
+4. Reload the hosted app. Open **Train → Coach settings** and select **Use plan** if the plan isn't already in use.
+
+Run the same command to reconnect the active account. For a particular account, append `--account 1` using the number shown in Coach settings. Use `--new` to add another account. If setup fails before the browser opens, check the deployed version, SSH trust, key availability and Docker access. Both computers need outbound access to OpenAI.
+
+The helper follows [OpenAI’s self-hosted VM guidance](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms). It sends one newly approved session over SSH. Only proceed with a server and administrators you trust. The VPS refreshes tokens and keeps them with its installation ID in the private `coach_data` volume under `/var/lib/bjj-notes/coach`, scoped to the configured Google email. Ordinary container rebuilds retain the volume. Removing it (for example with `docker compose down -v`) loses the connection. Protect any volume backups as credentials.
+
+#### Local installation
+
+If the app runs on the same computer as the browser, open `http://localhost:3000` and choose **Train → Coach settings → Continue with ChatGPT**. For [local OAuth](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), the running Next.js process must be reachable on `127.0.0.1` at the same port. The account file lives under `~/.config/bjj-notes/`, scoped to the working directory and configured Google email.
+
+#### Account controls and data sharing
+
+Choose **Disconnect** in Coach settings to revoke the session and clear its saved tokens. If revocation can't be confirmed, check [ChatGPT settings](https://chatgpt.com/settings/usage). Signing out of Google leaves the ChatGPT connection in place.
+
+To use separate API billing, set `OPENAI_API_KEY` in the server environment, restart the app and select **Use API key** in Coach settings. Failed ChatGPT requests never switch to a paid key. The API key path defaults to `gpt-5.4-mini`. Set `OPENAI_MODEL` to override it. The ChatGPT path uses the requested model when visible or the first visible model in the account catalog.
+
+The coach sends the question, matching text excerpts, titles and course names to OpenAI when you request a lesson. You can also include matching video notes and results from the last four sessions. Journal analysis sends the note you choose to analyze. Responses requests set `store: false`. No Drive video or personal recording goes to OpenAI. Browser dictation may use the browser vendor’s speech service. The library-only search and automatic clip suggestions use the app database without an AI call.
 
 ## Prerequisites
 
@@ -98,6 +144,9 @@ Video bytes remain in Google Drive and are not copied into Postgres.
 | `AUTH_GOOGLE_SECRET` | OAuth Web application client secret from Google Cloud. |
 | `ALLOWED_GOOGLE_EMAIL` | The one Google account allowed to sign in. Comparison is case-insensitive. |
 | `DRIVE_ROOT_FOLDER_ID` | ID of the parent Drive folder mirrored by BJJ Notes. |
+| `BJJ_COACH_DIR` | Compose sets this to private storage in the named volume. Leave unset locally. |
+| `OPENAI_API_KEY` | Optional server-side key for separately billed coaching. |
+| `OPENAI_MODEL` | Optional model preference. |
 
 Restart the local app after changing environment variables.
 
@@ -154,8 +203,8 @@ this week" even when those four days crossed into a new month.
 ## My Game
 
 A game plan is what you intend to learn. **My Game** is what you have claimed —
-the techniques you are actively trying to land — and it is the only place the app
-records what actually works on a resisting partner.
+the techniques you are actively trying to land. The journal can record their
+outcomes alongside your notes from the rest of the class.
 
 Add any division to your game from the Divisions browser or from a plan, then
 mark it every time it lands. Each hit is stored as a dated event with a context
@@ -277,7 +326,9 @@ calling Deepgram; `pnpm subtitles:generate` performs the standalone transcriptio
 | `pnpm test` | Run unit tests once. |
 | `pnpm typecheck` | Check TypeScript without producing build files. |
 | `pnpm lint` | Run the code-quality checks. |
-| `pnpm build` | Create a production build as a verification step; deployment is optional and not required. |
+| `pnpm build` | Create a production build of the website. |
+| `pnpm build:coach-vps` | Bundle the VPS session receiver after the website build. Docker runs this automatically. |
+| `pnpm coach:connect --help` | Show the desktop sign-in options for a personal VPS. |
 | `pnpm db:generate` | Generate a migration after an intentional schema change. |
 | `pnpm db:migrate` | Apply checked-in migrations to `DATABASE_URL`. |
 | `pnpm tag:divisions` | Preview the division tagging; add `--apply` to write it. |
@@ -286,11 +337,11 @@ calling Deepgram; `pnpm subtitles:generate` performs the standalone transcriptio
 ## Privacy and security
 
 - Keep `.env.local` local and never commit OAuth credentials, `AUTH_SECRET`, or the Neon connection string.
-- Use a unique `AUTH_SECRET`, even though the app only runs on your computer.
+- Use a unique `AUTH_SECRET` for each installation.
 - Keep `ALLOWED_GOOGLE_EMAIL` set. An empty allowlist denies all sign-ins rather than opening the app.
 - Google access tokens are kept in the encrypted/signed Auth.js session flow and are used server-side. Do not expose them in browser-visible logs or exports.
 - The OAuth scope is `drive.readonly`; the app cannot change Drive contents through this authorization.
 - Notes may contain private training information. Neon is remote storage, so protect the Neon account with MFA and rotate the database password if the connection string is exposed.
-- The local-only design reduces exposure, but `localhost` is not a substitute for the email allowlist or proper secrets.
+- Keep the VPS `.env` and ChatGPT account directory private. Never paste the contents into support messages.
 
 See [docs/architecture.md](docs/architecture.md) for the data flow and trust boundaries.

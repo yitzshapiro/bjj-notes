@@ -5,7 +5,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 
 export default async function HomePage() {
   const session = await auth();
-  if (session?.user) redirect("/library");
+  if (session?.user) redirect("/train");
 
   return (
     <main className="signin-page">
@@ -17,7 +17,7 @@ export default async function HomePage() {
         <form
           action={async () => {
             "use server";
-            await signIn("google", { redirectTo: "/library" });
+            await signIn("google", { redirectTo: "/train" });
           }}
         >
           <button className="button button--primary button--large button--full" type="submit">

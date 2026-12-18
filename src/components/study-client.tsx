@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  Brain,
+  Columns2,
   Check,
   ChevronDown,
   Clock3,
@@ -882,6 +884,16 @@ export function StudyClient({
               ) : null}
             </div>
 
+            <div className="player-bar__group">
+              <button className="text-button" type="button" title="Make a decision quiz at this moment"
+                onClick={() => router.push(`/train?tab=review&video=${encodeURIComponent(videoId)}&t=${videoRef.current?.currentTime ?? progress.positionSeconds}`)}>
+                <Brain size={15} /> Quiz here
+              </button>
+              <button className="text-button" type="button" title="Compare this moment with a roll"
+                onClick={() => router.push(`/train?tab=review&compare=1&video=${encodeURIComponent(videoId)}&t=${videoRef.current?.currentTime ?? progress.positionSeconds}`)}>
+                <Columns2 size={15} /> Compare
+              </button>
+            </div>
             <div className="player-hints desktop-only" aria-hidden="true">
               <span><kbd>←</kbd><kbd>→</kbd> 10s</span>
               <span><kbd>shift</kbd>+<kbd>,</kbd> slower</span>

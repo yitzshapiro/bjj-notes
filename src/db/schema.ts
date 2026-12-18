@@ -196,6 +196,14 @@ export const gameEntries = pgTable(
   ],
 );
 
+/** Single-user training records. Each kind has a strict application schema. */
+export const trainingItems = pgTable("training_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(),
+  data: jsonb("data").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("training_items_kind_updated_idx").on(table.kind, table.updatedAt)]);
+
 /**
  * One dated occasion a technique actually worked. Stored as events rather than a
  * counter so "landed it three times, on three different days, in live rolling"
@@ -205,6 +213,7 @@ export const gameHits = pgTable(
   "game_hits",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    trainingItemId: uuid("training_item_id").references(() => trainingItems.id, { onDelete: "cascade" }),
     entryId: uuid("entry_id")
       .notNull()
       .references(() => gameEntries.id, { onDelete: "cascade" }),
@@ -215,7 +224,10 @@ export const gameHits = pgTable(
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("game_hits_entry_idx").on(table.entryId, table.hitAt)],
+  (table) => [
+    index("game_hits_entry_idx").on(table.entryId, table.hitAt),
+    uniqueIndex("game_hits_session_entry_idx").on(table.trainingItemId, table.entryId),
+  ],
 );
 
 /**

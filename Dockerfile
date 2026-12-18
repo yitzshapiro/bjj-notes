@@ -24,6 +24,7 @@ ARG DATABASE_URL="postgres://build:build@build.example.neon.tech/build"
 ENV DATABASE_URL=$DATABASE_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
+RUN pnpm build:coach-vps
 
 FROM node:22-alpine AS runner
 WORKDIR /app
@@ -31,13 +32,17 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+ENV BJJ_COACH_DIR=/var/lib/bjj-notes/coach
 
-RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
+RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001 \
+    && mkdir -p "$BJJ_COACH_DIR" \
+    && chown 1001:1001 /var/lib/bjj-notes "$BJJ_COACH_DIR" \
+    && chmod 0700 /var/lib/bjj-notes "$BJJ_COACH_DIR"
 
-# This project has no public/ directory, so only the standalone server and the
-# compiled static assets are copied.
+# Bundle the provisioning CLI separately so it can run as nextjs in the slim image.
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=0:0 --chmod=0444 /app/.next/coach-vps.cjs ./scripts/coach-vps.cjs
 
 USER nextjs
 EXPOSE 3000

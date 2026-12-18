@@ -5,16 +5,24 @@ services:
     image: bjj-notes:latest
     container_name: bjj-notes
     restart: unless-stopped
-    # Real secrets live only in .env on the VPS; nothing is baked into the image.
+    # Environment secrets are supplied by the VPS at runtime.
     env_file: .env
     environment:
       NODE_ENV: production
+      BJJ_COACH_DIR: /var/lib/bjj-notes/coach
+    volumes:
+      # Docker seeds a fresh volume with the private coach directory from the image.
+      # Its parent also holds the temporary lock during credential rotation.
+      - coach_data:/var/lib/bjj-notes
     # No published ports: Caddy reaches this over the shared Docker network,
     # so the app is never exposed directly to the internet.
     expose:
       - "3000"
     networks:
       - caddy
+
+volumes:
+  coach_data:
 
 networks:
   caddy:

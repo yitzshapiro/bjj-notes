@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:coach-vps": "esbuild scripts/coach-vps.ts --bundle --platform=node --target=node22 --format=cjs --outfile=.next/coach-vps.cjs",
+    "coach:connect": "tsx scripts/connect-coach.ts",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -27,9 +29,12 @@
     "@neondatabase/serverless": "^1.1.0",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
+    "jose": "^6.3.1",
     "lucide-react": "^1.31.0",
     "next": "^16.3.1",
     "next-auth": "5.0.0-beta.32",
+    "openai": "^6.49.0",
+    "proper-lockfile": "^4.1.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "zod": "^4.4.3"
@@ -37,9 +42,11 @@
   "devDependencies": {
     "@next/env": "16.3.1",
     "@types/node": "^26.2.0",
+    "@types/proper-lockfile": "^4.1.4",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "drizzle-kit": "^0.31.10",
+    "esbuild": "0.28.2",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.3.1",
     "tsx": "^4.23.13",
