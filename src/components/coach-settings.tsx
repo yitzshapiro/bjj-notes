@@ -13,10 +13,28 @@ export function providerName(provider: string) {
   return provider === "library" ? "Library only" : provider === "key" ? "OpenAI API" : "ChatGPT plan";
 }
 
+export function useCoachProvider(status: ProviderStatus, mode?: string) {
+  const [provider, setProvider] = useState(
+    mode === "library"
+      ? "library"
+      : mode === "key" && status.hasKey
+        ? "key"
+        : (status.accounts.find((a) => a.active && a.connected)?.id ?? "library"),
+  );
+  function choose(value: string) {
+    setProvider(value);
+    const preference = value === "library" || value === "key" ? value : "plan";
+    document.cookie = "bjj-coach-mode=" + preference + "; path=/; Max-Age=31536000; SameSite=Lax";
+  }
+  return { provider, choose };
+}
+
 function VpsSetup({ mode }: { mode: "first" | "new" | number }) {
   const [copied, setCopied] = useState<"yes" | "manual" | null>(null);
+  const [identity, setIdentity] = useState(false);
+  const [check, setCheck] = useState(false);
   const flag = typeof mode === "number" ? ` --account ${mode}` : mode === "new" ? " --new" : "";
-  const command = `pnpm coach:connect user@your-vps${flag}`;
+  const command = `pnpm coach:connect${identity ? " -i ~/.ssh/your_key" : ""} user@your-vps${check ? " --check" : flag}`;
 
   useEffect(() => {
     if (copied !== "yes") return;
@@ -40,9 +58,34 @@ function VpsSetup({ mode }: { mode: "first" | "new" | number }) {
         {typeof mode === "number" ? "Reconnect from your Mac" : "One-time VPS setup"}
       </strong>
       <small>
-        After deployment, open Terminal in the bjj-notes project on your Mac. Replace{" "}
-        <code>user@your-vps</code> with your SSH alias or a user@host with Docker access.
+        Deploy the updated receiver first. In the bjj-notes project on your Mac, use a trusted SSH host from{" "}
+        <code>known_hosts</code> with <code>docker exec</code> access. Replace the example login
+        {identity ? " and key path" : ""} below.
       </small>
+      <div className={s.actions}>
+        <label>
+          <input
+            type="checkbox"
+            checked={identity}
+            onChange={(e) => {
+              setIdentity(e.target.checked);
+              setCopied(null);
+            }}
+          />
+          I use <code>ssh -i</code>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={check}
+            onChange={(e) => {
+              setCheck(e.target.checked);
+              setCopied(null);
+            }}
+          />
+          Check setup only
+        </label>
+      </div>
       <div className={styles.command}>
         <code>{command}</code>
         <button
@@ -60,8 +103,20 @@ function VpsSetup({ mode }: { mode: "first" | "new" | number }) {
         {copied === "yes" && "Example copied"}
       </span>
       <small>
-        The command opens ChatGPT in your default browser. Sign in there. When Terminal confirms the
-        connection, reload this site and choose <b>Use plan</b> in Coach settings if needed.
+        {identity && (
+          <>
+            <code>--identity</code> also works in place of <code>-i</code>.{" "}
+          </>
+        )}
+        Run this in Terminal and enter any SSH password, key passphrase or verification code there.{" "}
+        {check ? (
+          "This checks SSH, Docker and the receiver without opening a browser or starting OAuth. Uncheck it to connect."
+        ) : (
+          <>
+            Sign in to ChatGPT in your browser. When Terminal confirms, reload this site and choose{" "}
+            <b>Use plan</b> if needed.
+          </>
+        )}
       </small>
       <button type="button" className="button button--secondary" onClick={() => window.location.reload()}>
         <RefreshCw size={14} /> Reload site
@@ -91,7 +146,7 @@ export function CoachSettings({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLocal(location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname));
     if (connected === "welcome" || connected === "failed") dialog.current?.showModal();
-    if (connected) window.history.replaceState(null, "", "/train?tab=coach");
+    if (connected) window.history.replaceState(null, "", "/coach");
   }, [connected]);
   const [failed] = useState(connected === "failed");
   async function change(action: "select" | "connect" | "disconnect", id?: string) {
@@ -126,6 +181,7 @@ export function CoachSettings({
         type="button"
         className="button button--secondary"
         title="Coach settings"
+        aria-label={`Coach settings, ${providerName(provider)}`}
         aria-haspopup="dialog"
         onClick={() => dialog.current?.showModal()}
       >
@@ -170,8 +226,9 @@ export function CoachSettings({
               </p>
             )}
             <small>
-              AI lessons send your question, matching excerpts and any context you include to OpenAI.
-              Journal analysis sends the note you select. Google login and Drive permissions stay separate.
+              Coach sends your question, matching excerpts and up to three previous exchanges in this chat to
+              OpenAI. Notes and recent results are optional. Journal analysis sends the note you select.
+              Google login and Drive permissions stay separate.
             </small>
             <div className={s.topic}>
               <div className={s.between}>
@@ -193,7 +250,9 @@ export function CoachSettings({
                       <button
                         className="button button--secondary"
                         disabled={busy}
-                        onClick={() => account.active ? choose(account.id) : void change("select", account.id)}
+                        onClick={() =>
+                          account.active ? choose(account.id) : void change("select", account.id)
+                        }
                       >
                         Use plan
                       </button>

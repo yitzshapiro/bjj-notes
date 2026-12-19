@@ -52,7 +52,7 @@ describe("game map", () => {
     const path = branchPath(map.nodes, map.nodes.get(leaf)!);
     expect(path.map(({ id }) => id)).toEqual([root, left, leaf]);
     const href = new URL(branchSearch(path), "https://example.com");
-    expect(href.pathname).toBe("/train");
+    expect(href.pathname).toBe("/coach");
     expect(href.searchParams.get("ask")).toBe("Bottom guard → Two on one → They stand → They post & retreat?");
   });
 

@@ -170,7 +170,7 @@ svg { flex: 0 0 auto; }
 
 /* Header ------------------------------------------------------------------ */
 .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
-.brand__mark { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); }
+.brand__mark { width: 30px; height: 30px; display: block; border-radius: var(--radius); background: #073c35 url(/icons/belt.svg) center / cover no-repeat; }
 
 .app-page { min-height: 100vh; }
 .app-header { height: var(--header-height); position: sticky; z-index: 30; top: 0; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 88%, transparent); backdrop-filter: blur(12px); }
@@ -697,3 +697,6 @@ kbd {
   .captions-row__detail { text-align: left; }
   .captions-row__choice select { max-width: 100%; }
 }
+
+:root { --coach-ink: #116457; --coach-solid: #0c6253; --coach-tint: #e9f5f0; }
+html[data-theme="dark"] { --coach-ink: #86dfc6; --coach-solid: #126b5d; --coach-tint: #112d29; }

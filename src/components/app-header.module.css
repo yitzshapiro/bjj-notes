@@ -1,5 +1,67 @@
-/* Keep the global search action available without crowding navigation on tablets. */
-@media (max-width: 1200px) {
-  .navigation:global(.desktop-only) { display: none !important; }
-  .menuToggle:global(.mobile-only) { display: inline-flex !important; }
+.coach {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--coach-ink);
+  border-radius: 9px;
+  background: var(--coach-tint);
+  padding: 0 11px;
+  min-height: 34px;
+  font-weight: 650;
+  font-size: 13px;
+}
+.coach:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coach-ink) 26%, transparent);
+}
+.coach[aria-current] {
+  background: var(--coach-solid);
+  color: #fff;
+}
+.menu {
+  overflow-y: auto;
+  max-height: calc(100dvh - var(--header-height) - 12px);
+}
+.menu :global(.button) {
+  min-height: 42px;
+  justify-content: flex-start;
+}
+@media (max-width: 1330px) {
+  .navigation:global(.desktop-only) {
+    display: none !important;
+  }
+  .menuToggle:global(.mobile-only) {
+    display: inline-flex !important;
+  }
+}
+@media (max-width: 760px) {
+  .coach {
+    min-height: 38px;
+    padding: 0 10px;
+  }
+  .menuToggle:global(.mobile-only) {
+    width: 40px;
+    height: 42px;
+  }
+}
+@media (max-width: 450px) {
+  .brandName {
+    display: none;
+  }
+}
+@media (max-width: 379px) {
+  :global(.app-header__inner):has(.coach) {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .coach ~ :global(.app-header__actions) {
+    gap: 2px;
+  }
+  .coach ~ :global(.app-header__actions) :global(.button) {
+    padding-inline: 7px;
+  }
+  .coach {
+    padding-inline: 6px;
+    gap: 4px;
+  }
 }

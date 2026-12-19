@@ -139,7 +139,7 @@ export function branchSearch(path: GameNode[]) {
   const ask = path.filter((_, i) => i === 0 || i >= path.length - 2)
     .flatMap((node) => [node.data.reaction, node.entry?.label.slice(0, 120)])
     .filter(Boolean).join(" → ");
-  return `/train?${new URLSearchParams({ ask })}`;
+  return `/coach?${new URLSearchParams({ ask })}`;
 }
 
 /** Only journaled attempts give us a denominator. Count each session once. */

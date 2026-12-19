@@ -12,7 +12,7 @@ import {
   GitFork,
   NotebookPen,
   Play,
-  Search,
+  MessagesSquare,
   Target as Aim,
   X,
 } from "lucide-react";
@@ -30,8 +30,8 @@ import {
 } from "@/lib/training";
 import { useTrainingItems } from "@/lib/training-client";
 import { AppHeader } from "./app-header";
-import { CoachPanel, clipHref, StudyClip, RelatedClips } from "./coach-panel";
-import { CoachSettings } from "./coach-settings";
+import { clipHref, StudyClip, RelatedClips } from "./study-clip";
+import { CoachSettings, useCoachProvider } from "./coach-settings";
 import { JournalHistory, LogSession } from "./training-journal";
 import { FilmRoom } from "./film-room";
 import { LoadingState } from "./ui";
@@ -39,9 +39,8 @@ import s from "./training.module.css";
 
 const tabs = [
   { key: "today", name: "Today", icon: CalendarDays },
-  { key: "coach", name: "Coach", icon: Search },
   { key: "journal", name: "Journal", icon: NotebookPen },
-  { key: "review", name: "Review", icon: Brain },
+  { key: "review", name: "Video review", icon: Brain },
 ];
 type Trends = ReturnType<typeof trainingTrends>;
 
@@ -130,9 +129,9 @@ function TrendsPanel({ trends }: { trends: Trends }) {
         <p>Log results from positional rounds, live rolls or competition to spot recurring problems here.</p>
       ) : (
         <>
-          <small>Last 12 sessions, excluding drills. Select a topic to find clips.</small>
+          <small>Last 12 sessions, excluding drills. Choose a topic to ask Coach about it.</small>
           {trends.slice(0, 6).map((t) => (
-            <Link key={t.topic} className={s.rowButton} href={"/train?ask=" + encodeURIComponent(t.topic)}>
+            <Link key={t.topic} className={s.rowButton} href={"/coach?ask=" + encodeURIComponent(t.topic)}>
               <div className={s.topic}>
                 <strong>{t.topic}</strong>
                 <small>
@@ -238,20 +237,8 @@ function TargetEditor({
 export function TrainingClient({ status, mode }: { status: ProviderStatus; mode?: string }) {
   const router = useRouter();
   const params = useSearchParams();
-  const question = params.get("ask")?.slice(0, 800);
-  const tab = question ? "coach" : (tabs.find((t) => t.key === params.get("tab"))?.key ?? "today");
-  const [provider, setProvider] = useState(
-    mode === "library"
-      ? "library"
-      : mode === "key" && status.hasKey
-        ? "key"
-        : (status.accounts.find((a) => a.active)?.id ?? "library"),
-  );
-  function choose(value: string) {
-    setProvider(value);
-    const preference = value === "library" || value === "key" ? value : "plan";
-    document.cookie = "bjj-coach-mode=" + preference + "; path=/; Max-Age=31536000; SameSite=Lax";
-  }
+  const tab = tabs.find((t) => t.key === params.get("tab"))?.key ?? "today";
+  const { provider, choose } = useCoachProvider(status, mode);
   const journal = useTrainingItems("session");
   const goal = useTrainingItems("target");
   const [focus, setFocus] = useState<LibraryDivision[]>([]);
@@ -314,8 +301,23 @@ export function TrainingClient({ status, mode }: { status: ProviderStatus; mode?
       <AppHeader />
       <main className={s.main}>
         <div className={s.heading}>
-          <h1>Training</h1>
-          <CoachSettings provider={provider} choose={choose} status={status} />
+          <div className={s.intro}>
+            <h1>{tab === "journal" ? "Training journal" : tab === "review" ? "Video review" : "Training"}</h1>
+            <p>
+              {tab === "journal"
+                ? "Record what happened in each round and track what works."
+                : tab === "review"
+                  ? "Test a decision at a timestamp or compare your roll with an instructional."
+                  : "Pick one thing to practice, then log how it went after class."}
+            </p>
+          </div>
+          {tab === "journal" ? (
+            <CoachSettings provider={provider} choose={choose} status={status} />
+          ) : (
+            <Link className="button button--primary" href="/coach">
+              <MessagesSquare size={16} /> Ask Coach
+            </Link>
+          )}
         </div>
         <nav className={s.tabs} aria-label="Training">
           {tabs.map((t) => (
@@ -374,10 +376,13 @@ export function TrainingClient({ status, mode }: { status: ProviderStatus; mode?
                     <div className={s.actions}>
                       <Link
                         className="button button--primary"
-                        href={"/train?ask=" + encodeURIComponent(target.topic)}
+                        href={
+                          "/coach?ask=" +
+                          encodeURIComponent(`How should I practice ${target.topic} in my next class?`)
+                        }
                       >
-                        <Search size={14} />
-                        Find instruction
+                        <MessagesSquare size={15} />
+                        Ask about this goal
                       </Link>
                       {!pinned ? (
                         <button
@@ -404,6 +409,9 @@ export function TrainingClient({ status, mode }: { status: ProviderStatus; mode?
                       Write a note <ArrowRight size={14} />
                     </Link>
                   </div>
+                  <small>
+                    Choose a result to start a journal entry for this goal. You can edit it before saving.
+                  </small>
                   <div className={s.options}>
                     {(Object.keys(outcomeNames) as Observation["outcome"][]).map((o) => (
                       <button key={o} className="button button--secondary" onClick={() => log(o)}>
@@ -479,18 +487,6 @@ export function TrainingClient({ status, mode }: { status: ProviderStatus; mode?
               {recentMiss && <RelatedClips key={recentMiss.topic} topic={recentMiss.topic} />}
               <JournalHistory items={records} remove={journal.remove} />
             </div>
-            <TrendsPanel trends={trends} />
-          </div>
-        )}
-        {tab === "coach" && (
-          <div className={s.grid}>
-            <CoachPanel
-              key={question}
-              initial={question ?? ""}
-              sessions={sessions}
-              provider={provider}
-              pin={pin}
-            />
             <TrendsPanel trends={trends} />
           </div>
         )}

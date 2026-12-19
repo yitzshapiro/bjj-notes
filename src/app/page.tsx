@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
-import { BookOpen, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default async function HomePage() {
@@ -11,7 +11,7 @@ export default async function HomePage() {
     <main className="signin-page">
       <ThemeToggle className="signin-theme-toggle" />
       <section className="signin-card">
-        <span className="brand__mark"><BookOpen size={20} strokeWidth={2.4} /></span>
+        <span className="brand__mark" aria-hidden="true" />
         <h1>BJJ Notes</h1>
         <p>Private BJJ video notes.</p>
         <form

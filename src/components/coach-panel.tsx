@@ -1,311 +1,596 @@
 "use client";
 
-import { ArrowRight, Play, Search, Sparkles, Target as Aim } from "lucide-react";
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { api, request } from "@/lib/client-api";
-import { formatDuration } from "@/lib/format";
-import type { Target, TrainingSession } from "@/lib/training";
-import type { CoachResponse } from "@/lib/coach";
-import { providerName } from "./coach-settings";
-import { Clip } from "./film-room";
-import s from "./training.module.css";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  LoaderCircle,
+  ListChecks,
+  MessageCircle,
+  Mic,
+  NotebookPen,
+  Search,
+  SlidersHorizontal,
+  Square,
+  SquarePen,
+  Target,
+  X,
+} from "lucide-react";
+import type { ProviderStatus } from "@/lib/coach-auth";
+import { followUp, objective, recentResults, type Exchange } from "@/lib/coach-chat";
+import { requestCoach } from "@/lib/coach-stream-client";
+import { targetId } from "@/lib/training";
+import { useTrainingItems } from "@/lib/training-client";
+import { AppHeader } from "./app-header";
+import { CoachHistory } from "./coach-history";
+import { useCoachChats } from "./use-coach-chats";
+import { CoachSettings, useCoachProvider } from "./coach-settings";
+import { CoachAnswer } from "./coach-answer";
+import { useDictation } from "./use-dictation";
+import s from "./coach.module.css";
 
-export function clipHref(clip: { videoId: string; startSeconds: number }) {
-  return `/library/${encodeURIComponent(clip.videoId)}?t=${clip.startSeconds}`;
-}
+const starters = [
+  { icon: Target, title: "Fix a problem", question: "How do I stop a knee cut before they flatten me out?" },
+  {
+    icon: MessageCircle,
+    title: "Explore a reaction",
+    question: "What if they pull their elbow out of my shoulder crunch?",
+  },
+  {
+    icon: ListChecks,
+    title: "Plan a drill",
+    question: "Give me a partner drill to practice escaping mount in no-gi.",
+  },
+];
+const searches = [
+  { icon: Target, title: "Guard retention", question: "Stopping a knee cut from open guard" },
+  { icon: MessageCircle, title: "Sweeps", question: "Shoulder crunch butterfly sweep" },
+  { icon: ListChecks, title: "Escapes", question: "Elbow escape from mount" },
+];
 
-export function StudyClip({ clip }: { clip: Target["clips"][number] }) {
-  const player = useRef<HTMLVideoElement>(null);
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={s.preview}>
-      {clip.detail && <p>{clip.detail}</p>}
-      <button type="button" aria-expanded={open} className={s.play} onClick={() => setOpen(!open)}>
-        <Play size={14} />
-        <span>{formatDuration(clip.startSeconds)}</span>
-        {clip.videoName}
-      </button>
-      {open && (
-        <>
-          <Clip
-            playerRef={player}
-            videoId={clip.videoId}
-            start={clip.startSeconds}
-            label={clip.videoName}
-            stop={clip.endSeconds && clip.endSeconds > clip.startSeconds ? clip.endSeconds : undefined}
-          />
-          <Link className={s.link} href={clipHref(clip)}>
-            Open in study player
-          </Link>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** The dashboard never consumes AI quota or includes private notes. */
-export function RelatedClips({ topic }: { topic: string }) {
-  const [matches, setMatches] = useState<CoachResponse["sources"]>([]);
-  useEffect(() => {
-    const controller = new AbortController();
-    request<CoachResponse>("/api/coach", {
-      method: "POST",
-      signal: controller.signal,
-      body: JSON.stringify({
-        action: "lesson",
-        provider: "library",
-        question: topic,
-        includeNotes: false,
-        context: "",
-      }),
-    })
-      .then((data) => {
-        if (!controller.signal.aborted) setMatches(data.sources.slice(0, 2));
-      })
-      .catch(() => {
-        /* The full search is still available. */
-      });
-    return () => controller.abort();
-  }, [topic]);
-  if (!matches.length) return null;
-  return (
-    <div className={s.stack}>
-      <span className={s.caption}>Related clips · {topic}</span>
-      {matches.map((clip, i) => (
-        <StudyClip key={i} clip={clip} />
-      ))}
-    </div>
-  );
-}
-
-export function CoachPanel({
-  provider,
-  initial,
-  sessions,
-  pin,
-}: {
-  provider: string;
-  initial: string;
-  sessions: TrainingSession[];
-  pin: (t: Target) => Promise<void>;
-}) {
+export function CoachPanel({ status, mode }: { status: ProviderStatus; mode?: string }) {
+  const params = useSearchParams();
+  const [initial] = useState(() => params.get("ask")?.trim().slice(0, 800) ?? "");
+  const [initialChat] = useState(() => (initial ? null : params.get("chat") || undefined));
+  const { provider, choose } = useCoachProvider(status, mode);
+  const ai = provider !== "library";
   const [text, setText] = useState(initial);
   const [notes, setNotes] = useState(false);
-  const [history, setHistory] = useState(false);
-  const [pending, setPending] = useState("");
+  const [results, setResults] = useState(false);
+  const [draft, setDraft] = useState<Exchange>();
+  const history = useCoachChats(initialChat, Boolean(draft));
+  const { current, pending, opening } = history;
   const [error, setError] = useState("");
-  const [answer, setAnswer] = useState<(CoachResponse & { question: string }) | null>(null);
-  const [focused, setFocused] = useState<string[]>([]);
-  const ai = provider !== "library";
-  const lesson = answer?.lesson;
-  const prompts = [
-    "I keep getting knee-cut in open guard",
-    "They pull their elbow out of my shoulder crunch",
-    "How can I escape mount in no-gi?",
-  ];
-  async function perform(label: string, work: () => Promise<void>) {
-    setPending(label);
+  const [player, setPlayer] = useState<{ turn: string; source: number }>();
+  const [saved, setSaved] = useState<string>();
+  const [away, setAway] = useState(false);
+  const dictation = useDictation(text, setText, 800);
+  const journal = useTrainingItems("session");
+  const goal = useTrainingItems("target");
+  const recent = useMemo(() => recentResults(journal.items.map((i) => i.data)), [journal.items]);
+  const inflight = useRef<AbortController | null>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const options = useRef<HTMLDialogElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const turns = current?.turns ?? [];
+  const empty = !turns.length && !draft;
+  const displayed = draft ? [...turns, draft] : turns;
+  const includeResults = ai && results && !!recent;
+  const previous = turns.at(-1);
+  const missingContext = [
+    previous?.notes && !notes ? "Video notes" : "",
+    previous?.results && !includeResults ? "Recent results" : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const extras = [notes ? "Notes" : "", includeResults ? "Results" : ""].filter(Boolean).join(" + ");
+
+  useEffect(() => {
+    if (initial) window.history.replaceState(null, "", "/coach");
+    return () => {
+      inflight.current?.abort();
+    };
+  }, [initial]);
+  useLayoutEffect(() => {
+    const field = editor.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = field.scrollHeight + "px";
+  }, [text, empty]);
+  useEffect(() => {
+    const view = window.visualViewport;
+    const element = viewport.current;
+    if (!view || !element) return;
+    // iOS often reduces the visual viewport only when the keyboard opens.
+    const resize = () => {
+      if (view.scale !== 1) return;
+      element.style.setProperty("--available", view.height + "px");
+      element.style.setProperty("--offset", view.offsetTop + "px");
+      element.toggleAttribute("data-compact", view.height < 490);
+      element.toggleAttribute("data-keyboard", view.height < window.innerHeight * 0.8);
+      if (empty && editor.current === document.activeElement && view.height < 550) {
+        editor.current?.closest("[data-composer]")?.scrollIntoView({ block: "center", behavior: "instant" });
+      }
+      if (follow.current && scroll.current && !empty) scroll.current.scrollTop = scroll.current.scrollHeight;
+    };
+    resize();
+    view.addEventListener("resize", resize);
+    view.addEventListener("scroll", resize);
+    return () => {
+      view.removeEventListener("resize", resize);
+      view.removeEventListener("scroll", resize);
+    };
+  }, [empty]);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    if (empty) el.scrollTop = 0;
+    else if (follow.current) el.scrollTop = el.scrollHeight;
+  }, [draft, current, empty]);
+
+  const jump = useCallback(() => {
+    follow.current = true;
+    setAway(false);
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, []);
+  function abort() {
+    inflight.current?.abort();
+    inflight.current = null;
+    setDraft(undefined);
+  }
+  function selectChat(id: string | null, keepText = false) {
+    abort();
+    dictation.cancel();
     setError("");
+    setPlayer(undefined);
+    if (!keepText) setText("");
+    setNotes(false);
+    setResults(false);
+    history.open(id);
+    jump();
+  }
+  const cancelDictation = dictation.cancel;
+  const edit = useCallback(
+    (value: string) => {
+      cancelDictation();
+      setText(value);
+      setError("");
+      editor.current?.focus();
+      if (!empty) jump();
+    },
+    [cancelDictation, empty, jump],
+  );
+  const selectSource = useCallback((turn: string, source: number | null) => {
+    follow.current = false;
+    setPlayer(source ? { turn, source } : undefined);
+  }, []);
+  const saveGoal = goal.save;
+  const pin = useCallback(
+    async (turn: Exchange, source?: number) => {
+      await saveGoal(objective(turn, source), targetId);
+      setSaved(turn.id);
+    },
+    [saveGoal],
+  );
+  async function send() {
+    const question = text.trim();
+    if (question.length < 2 || inflight.current || history.busy || opening) return;
+    history.stopRefresh();
+    dictation.cancel();
+    if (window.matchMedia("(pointer: coarse)").matches) editor.current?.blur();
+    setError("");
+    setText("");
+    setPlayer(undefined);
+    jump();
+    const controller = new AbortController();
+    inflight.current = controller;
+    const settings = { provider, notes, results: includeResults };
+    const turn: Exchange = { id: crypto.randomUUID(), question, ...settings, response: { sources: [] } };
+    setDraft(turn);
     try {
-      await work();
+      const response = await requestCoach(
+        {
+          provider,
+          question,
+          includeNotes: notes,
+          context: includeResults ? recent : "",
+          history: followUp(turns, settings),
+        },
+        controller.signal,
+        (response) => {
+          if (!controller.signal.aborted) setDraft({ ...turn, response });
+        },
+      );
+      if (controller.signal.aborted) return;
+      void history.append({ ...turn, response });
     } catch (e) {
-      setError((e as Error).message);
+      if (!controller.signal.aborted) {
+        setError(
+          e instanceof Error && !(e instanceof TypeError)
+            ? e.message
+            : "Couldn’t reach Coach. Check your connection and try again.",
+        );
+        setText((value) => value || question);
+      }
     } finally {
-      setPending("");
+      if (inflight.current === controller) {
+        inflight.current = null;
+        setDraft(undefined);
+      }
     }
   }
-  async function ask() {
-    const question = text.trim();
-    if (question.length < 2 || pending) return;
-    setAnswer(null);
-    await perform("search", async () => {
-      const context =
-        ai && history
-          ? sessions
-              .slice(0, 4)
-              .map((x) => x.context + " • " + x.observations.map((o) => o.topic + " " + o.outcome).join(", "))
-              .join("\n")
-              .slice(0, 1500)
-          : "";
-      const result = await request<CoachResponse>("/api/coach", {
-        method: "POST",
-        body: JSON.stringify({ action: "lesson", provider, question, includeNotes: notes, context }),
-      });
-      setAnswer({ ...result, question });
-    });
+  function stop() {
+    abort();
+    if (draft) setText((value) => value || draft.question);
   }
-  const order = answer
-    ? [...new Set([...(lesson?.points.map((p) => p.source - 1) ?? []), ...answer.sources.map((_, i) => i)])]
-    : [];
-  async function saveTarget(indices: number[]) {
-    if (!answer) return;
-    await perform("pin", () =>
-      pin({
-        topic: lesson?.topic ?? answer.question.slice(0, 160),
-        cue: lesson?.cue ?? "",
-        drill: lesson?.drill ?? "",
-        clips: indices.map((i) => {
-          const { videoId, videoName, sectionId, startSeconds, endSeconds } = answer.sources[i];
-          const detail = lesson?.points
-            .filter((p) => p.source === i + 1)
-            .map((p) => p.detail)
-            .join(" ")
-            .slice(0, 2000);
-          return { videoId, videoName, sectionId, startSeconds, endSeconds, detail };
-        }),
-      }),
-    );
-  }
-  return (
-    <div className={s.stack}>
-      <section className={s.panel}>
-        <h2>What happened on the mat?</h2>
-        <textarea
-          className="text-area"
-          maxLength={800}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void ask();
-            }
-          }}
-          aria-label="Training question"
-          placeholder="I get to bottom half guard and they flatten me before I can get an underhook…"
-        />
-        <div className={s.between}>
-          <div className={s.actions}>
-            <label>
-              <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} /> Include
-              video notes
-            </label>
-            {ai && sessions.length > 0 && (
-              <label>
-                <input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} /> Use
-                recent results
-              </label>
-            )}
-          </div>
-          <button
-            className="button button--primary"
-            disabled={!!pending || text.trim().length < 2}
-            onClick={() => void ask()}
-          >
-            {ai ? <Sparkles size={15} /> : <Search size={15} />}
-            {pending === "search" ? "Searching…" : ai ? "Build a lesson" : "Find clips"}
+  const composer = (
+    <div className={s.inputArea}>
+      {pending?.error ? (
+        <div className={s.sync} role="alert">
+          <span>Answer unsaved. {pending.error}</span>
+          <button type="button" onClick={() => void history.retry()}>
+            {pending.conflict ? "Save this answer in a new chat" : "Retry save"}
+          </button>
+          <button type="button" onClick={history.discard}>
+            Discard unsaved answer
           </button>
         </div>
-        <small>
-          {ai
-            ? `${providerName(provider)} uses your question and matching library excerpts${notes ? ", including matching notes" : ""}${history ? " plus results from your last four sessions" : ""}. Video stays in Drive.`
-            : "Search divisions, tags and transcripts. Connect ChatGPT in Coach settings for a lesson and drill."}
-        </small>
-      </section>
+      ) : history.syncError ? (
+        <div className={s.sync} role="alert">
+          <span>{history.syncError}</span>
+          <button type="button" onClick={() => void history.refresh()}>
+            Try again
+          </button>
+        </div>
+      ) : null}
       {error && (
-        <p role="alert" className="composer-error">
+        <p role="alert" className={s.error}>
           {error}
         </p>
       )}
-      {!answer && !pending && (
-        <section className={s.list}>
-          <span className={s.caption}>Try a question</span>
-          {prompts.map((q) => (
-            <button key={q} className={s.rowButton} onClick={() => setText(q)}>
-              {q}
-              <ArrowRight size={16} />
+      {dictation.error && (
+        <p role="alert" className={s.error}>
+          {dictation.error}
+        </p>
+      )}
+      <div className={s.composer} data-composer="" data-listening={dictation.listening || undefined}>
+        <textarea
+          aria-label={ai ? "Message Coach" : "Search your library"}
+          ref={editor}
+          rows={1}
+          value={text}
+          maxLength={800}
+          placeholder={
+            dictation.listening
+              ? "Listening…"
+              : !ai
+                ? "Search by position, technique or grip…"
+                : empty
+                  ? "Describe what happened in your last round…"
+                  : "Ask a follow-up…"
+          }
+          onChange={(e) => {
+            dictation.cancel();
+            setText(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing &&
+              !window.matchMedia("(pointer: coarse)").matches
+            ) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+        />
+        <div className={s.tools}>
+          <button
+            type="button"
+            className={s.options}
+            title="Choose what Coach uses"
+            aria-haspopup="dialog"
+            onClick={() => options.current?.showModal()}
+          >
+            <SlidersHorizontal size={16} />
+            <span>{extras || "Context"}</span>
+            <ChevronDown size={14} />
+          </button>
+          {text.length > 699 && <span className={s.counter}>{800 - text.length} left</span>}
+          <button
+            type="button"
+            aria-label={dictation.listening ? "Stop listening" : "Dictate a question"}
+            aria-pressed={dictation.listening}
+            title={dictation.listening ? "Stop listening" : "Dictate with your browser’s speech service"}
+            onClick={dictation.toggle}
+            className={s.mic}
+          >
+            {dictation.listening ? (
+              <>
+                <span className={s.pulse} />
+                <span>Listening</span>
+                <Square fill="currentColor" size={13} />
+              </>
+            ) : (
+              <Mic size={19} />
+            )}
+          </button>
+          {draft ? (
+            <button
+              type="button"
+              aria-label="Stop response"
+              title="Stop response"
+              className={s.send}
+              onClick={stop}
+            >
+              <Square size={15} fill="currentColor" />
             </button>
-          ))}
-        </section>
-      )}
-      {answer && (
-        <div aria-live="polite" className={s.stack}>
-          {answer.notice && <p className={s.notice}>{answer.notice}</p>}
-          {lesson && (
-            <section className={s.panel}>
-              <span className={s.caption}>From your library</span>
-              <h2>{lesson.topic}</h2>
-              {lesson.points.map((p, i) => (
-                <p key={i}>
-                  {p.detail}{" "}
-                  <a href={"#clip-" + p.source} className={s.reference}>
-                    [{p.source}]
-                  </a>
-                </p>
-              ))}
-              <div className={s.inset}>
-                <strong>{lesson.cue}</strong>
-                <p>{lesson.drill}</p>
-              </div>
-              <div>
-                <button
-                  className="button button--primary"
-                  disabled={!!pending}
-                  onClick={() => void saveTarget([...new Set(lesson.points.map((p) => p.source - 1))])}
-                >
-                  <Aim size={15} /> Train this next
-                </button>
-              </div>
-            </section>
+          ) : (
+            <button
+              type="button"
+              className={s.send}
+              disabled={text.trim().length < 2 || history.busy}
+              title={ai ? "Send message" : "Find clips"}
+              aria-label={ai ? "Send message" : "Find clips"}
+              onClick={() => void send()}
+            >
+              {ai ? <ArrowUp size={21} strokeWidth={2.5} /> : <Search size={19} />}
+            </button>
           )}
-          <section className={s.list}>
-            <h2>{answer.sources.length ? "Watch the clips" : "No matching clips"}</h2>
-            <small>
-              {answer.sources.length
-                ? answer.question
-                : "Try naming the guard, pass, grip or reaction. You can also check caption coverage in Captions."}
-            </small>
-            {order.map((i) => {
-              const clip = answer.sources[i];
-              const id = clip.sectionId;
-              return (
-                <article id={"clip-" + (i + 1)} className={s.source} key={i}>
-                  <span className={s.caption}>
-                    [{i + 1}] {clip.kind} · {clip.path.slice(1, -1).join(" / ")}
-                  </span>
-                  <StudyClip clip={clip} />
-                  <details>
-                    <summary>Read excerpt</summary>
-                    <p>{clip.snippet}</p>
-                  </details>
-                  <div className={s.actions}>
-                    {!lesson && (
-                      <button
-                        disabled={!!pending}
-                        className="button button--secondary"
-                        onClick={() => void saveTarget([i])}
-                      >
-                        Train this next
-                      </button>
-                    )}
-                    {id && (
-                      <button
-                        className="text-button"
-                        disabled={!!pending || focused.includes(id)}
-                        onClick={() =>
-                          void perform("focus", async () => {
-                            await api.saveSection(clip.videoId, { id, focused: true });
-                            setFocused((f) => [...f, id]);
-                          })
-                        }
-                      >
-                        {focused.includes(id) ? "In Focus" : "Add division to Focus"}
-                      </button>
-                    )}
-                    <Link
-                      className="text-button"
-                      href={`/train?tab=review&compare=1&video=${encodeURIComponent(clip.videoId)}&t=${clip.startSeconds}`}
-                    >
-                      Compare with a roll
-                    </Link>
-                  </div>
-                </article>
-              );
-            })}
-          </section>
         </div>
+      </div>
+      {dictation.listening && (
+        <small role="status">Listening with your browser’s speech service. Tap the square to finish.</small>
       )}
+    </div>
+  );
+
+  return (
+    <div className={s.page} ref={viewport}>
+      <AppHeader />
+      <main className={s.workspace}>
+        <div className={s.toolbar}>
+          <CoachSettings
+            provider={provider}
+            choose={(id) => {
+              if (draft) stop();
+              choose(id);
+            }}
+            status={status}
+          />
+          <div className={s.tools}>
+            <CoachHistory
+              chats={history.chats}
+              activeId={current?.id ?? null}
+              loading={history.loading}
+              error={history.error}
+              onOpen={history.refresh}
+              onSelect={selectChat}
+              onDelete={async (chat) => {
+                await history.remove(chat);
+                if (chat.id === current?.id || chat.id === opening?.id) selectChat(null);
+              }}
+              disabled={history.busy}
+            />
+            <button
+              type="button"
+              className={s.tool}
+              onClick={() => selectChat(null)}
+              disabled={!!pending || (empty && !opening && !text && !error && !dictation.listening)}
+            >
+              <SquarePen size={16} /> New chat
+            </button>
+          </div>
+        </div>
+        <div
+          ref={scroll}
+          data-chat-scroll=""
+          className={s.scroll}
+          onScroll={(e) => {
+            if (empty) return;
+            const el = e.currentTarget;
+            follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 65;
+            setAway(!follow.current);
+          }}
+        >
+          {opening ? (
+            <div className={s.landing}>
+              <div className={s.opening}>
+                {opening.error ? (
+                  <>
+                    <p role="alert">{opening.error}</p>
+                    {!opening.missing && (
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        onClick={() => history.open(opening.id)}
+                      >
+                        Try again
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      onClick={() => selectChat(null, true)}
+                    >
+                      {text ? "Keep draft in a new chat" : "Start a new chat"}
+                    </button>
+                  </>
+                ) : (
+                  <span role="status">
+                    <LoaderCircle className="spin" size={18} /> Opening chats…
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : empty ? (
+            <div className={s.landing}>
+              <div className={s.welcome}>
+                <span className={s.emblem} aria-hidden="true" />
+                <h1>{ai ? "What happened on the mat?" : "Find a moment in your library"}</h1>
+                <p>
+                  {ai
+                    ? "Describe the position and your partner’s reaction. I’ll find the clips, explain what to change and suggest a drill."
+                    : "Search your videos by what was said or taught. Open Coach settings to connect ChatGPT for answers and drills."}
+                </p>
+                {composer}
+                <div className={s.starters}>
+                  {(ai ? starters : searches).map(({ title, question, icon: Icon }, i) => {
+                    const target = goal.items[0]?.data.topic;
+                    const custom = i === 2 && target;
+                    const example = custom
+                      ? ai
+                        ? `What should I work on for ${target} in my next class?`
+                        : target
+                      : question;
+                    return (
+                      <button key={title} type="button" onClick={() => edit(example)}>
+                        <span>
+                          <Icon size={16} />
+                          {custom ? "Your class goal" : title}
+                          <ArrowUpRight size={15} />
+                        </span>
+                        {example}
+                      </button>
+                    );
+                  })}
+                </div>
+                <small className={s.hint}>
+                  {ai
+                    ? "Choose an example to edit it. In an answer, tap a timestamp to watch the clip."
+                    : "Choose an example to edit it, then tap search."}
+                </small>
+              </div>
+            </div>
+          ) : (
+            <div className={s.thread}>
+              <h1 className="sr-only">Coach conversation</h1>
+              {displayed.map((turn) => (
+                <CoachAnswer
+                  key={turn.id}
+                  turn={turn}
+                  pending={turn === draft}
+                  busy={Boolean(draft)}
+                  active={player?.turn === turn.id ? player.source : null}
+                  select={selectSource}
+                  saved={saved === turn.id}
+                  hasGoal={Boolean(goal.items.length)}
+                  save={pin}
+                  retry={edit}
+                />
+              ))}
+              {ai && !draft && turns.at(-1)?.response.lesson && (
+                <div className={s.followUps} aria-label="Suggested follow-ups">
+                  <button type="button" onClick={() => edit("Can you break down the setup step by step?")}>
+                    Break down the setup <ArrowUpRight size={14} />
+                  </button>
+                  <button type="button" onClick={() => edit("What should I do if my partner counters by ")}>
+                    What if they counter? <ArrowUpRight size={14} />
+                  </button>
+                </div>
+              )}
+              {!draft && !pending?.error && (
+                <div className={s.savedStatus} role="status">
+                  {pending ? (
+                    <>
+                      <LoaderCircle className="spin" size={14} /> Saving…
+                    </>
+                  ) : (
+                    <>
+                      <Check size={14} /> Saved to Chats
+                    </>
+                  )}
+                </div>
+              )}
+              {!draft &&
+                !pending &&
+                previous &&
+                (previous.provider !== provider ? (
+                  <small className={s.hint}>
+                    You switched providers. Earlier messages won’t be sent to this one.
+                  </small>
+                ) : missingContext ? (
+                  <small className={s.hint}>
+                    To include the last exchange in your follow-up, enable {missingContext} in Context.
+                  </small>
+                ) : null)}
+            </div>
+          )}
+        </div>
+        {!empty && (
+          <div className={s.footer}>
+            {away && (
+              <button className={s.jump} type="button" aria-label="Jump to latest message" onClick={jump}>
+                <ArrowDown size={17} />
+              </button>
+            )}
+            {composer}
+          </div>
+        )}
+      </main>
+      <dialog ref={options} className={s.dialog} aria-labelledby="source-title">
+        <header>
+          <h2 id="source-title">What to include</h2>
+          <button className="icon-button" aria-label="Close sources" onClick={() => options.current?.close()}>
+            <X size={18} />
+          </button>
+        </header>
+        <div className={s.choice}>
+          <BookOpen size={19} />
+          <div>
+            <strong>Video library</strong>
+            <p>Coach searches transcripts and saved divisions. Videos stay in Drive.</p>
+          </div>
+          <Check size={18} />
+        </div>
+        <label className={s.choice}>
+          <NotebookPen size={19} />
+          <div>
+            <strong>Video notes</strong>
+            <p>Include your own notes that match this question.</p>
+          </div>
+          <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} />
+        </label>
+        {ai && (
+          <label className={s.choice}>
+            <ListChecks size={19} />
+            <div>
+              <strong>Recent results</strong>
+              <p>
+                {recent
+                  ? "Send techniques and outcomes from your last four sessions. Journal text stays private."
+                  : "Log an outcome in the training journal to use it here."}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              disabled={!recent}
+              checked={includeResults}
+              onChange={(e) => setResults(e.target.checked)}
+            />
+          </label>
+        )}
+        <p>
+          {ai
+            ? "OpenAI receives your question, matching excerpts, selected context and up to three previous exchanges. Start a new chat to change topics."
+            : "Library search runs without sending anything to OpenAI."}
+        </p>
+        <p>
+          Chats save your questions, replies and matching excerpts to your BJJ Notes account. You can delete a
+          conversation in Chats.
+        </p>
+        <button className="button button--primary button--full" onClick={() => options.current?.close()}>
+          Done
+        </button>
+      </dialog>
     </div>
   );
 }

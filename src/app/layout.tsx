@@ -4,6 +4,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "BJJ Notes", template: "%s · BJJ Notes" },
   description: "A focused video study notebook for Brazilian jiu-jitsu instructionals.",
+  applicationName: "BJJ Notes",
+  appleWebApp: { capable: true, title: "BJJ Notes", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

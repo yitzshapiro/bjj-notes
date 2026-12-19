@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAuth, AuthRequiredError } from "@/lib/auth-guard";
-import { coachRequest } from "@/lib/coach";
+import { coachRequest, historyHints, type CoachFrame, type Lesson } from "@/lib/coach";
 import { credentials, describeFailure, extractSession, teach } from "@/lib/coach-provider";
 import { findCoachSources } from "@/lib/coach-search";
 
@@ -25,29 +25,53 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: describeFailure(e) }, { status: 502 });
       }
     }
-    const sources = await findCoachSources(input.question, input.includeNotes);
+    const sources = await findCoachSources(input.question, input.includeNotes, historyHints(input.history));
     if (!sources.length || input.provider === "library") return NextResponse.json({ sources }, { headers });
-    try {
-      const lesson = await teach(
-        await credentials(input.provider),
-        input.question,
-        input.context,
-        sources,
-        request.signal,
-      );
-      return NextResponse.json(
-        {
+    const answer = async (signal: AbortSignal, onProgress?: (lesson: Lesson) => void) => {
+      try {
+        signal.throwIfAborted();
+        const lesson = await teach(
+          await credentials(input.provider),
+          input.question,
+          input.context,
           sources,
-          lesson,
-          notice: lesson
-            ? undefined
-            : "These clips may be relevant, but there wasn’t enough evidence for a lesson.",
-        },
-        { headers },
-      );
-    } catch (e) {
-      return NextResponse.json({ sources, notice: describeFailure(e) }, { headers });
-    }
+          signal,
+          input.history,
+          onProgress,
+        );
+        return lesson
+          ? { lesson }
+          : { notice: "These clips may be relevant, but there wasn’t enough evidence for a lesson." };
+      } catch (e) {
+        return { notice: describeFailure(e) };
+      }
+    };
+    if (!input.stream) return NextResponse.json({ sources, ...(await answer(request.signal)) }, { headers });
+
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([request.signal, cancel.signal]);
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (frame: CoachFrame) => {
+          if (!signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(frame) + "\n"));
+        };
+        send({ type: "sources", sources });
+        const result = await answer(signal, (lesson) => send({ type: "progress", lesson }));
+        send({ type: "done", ...result });
+        if (!cancel.signal.aborted) controller.close();
+      },
+      cancel(reason) {
+        cancel.abort(reason);
+      },
+    });
+    return new Response(body, {
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "private, no-store, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
   } catch (e) {
     const unauthorized = e instanceof AuthRequiredError;
     return NextResponse.json(

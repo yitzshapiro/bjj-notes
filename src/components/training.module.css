@@ -121,3 +121,15 @@
   .result select { grid-column: 1 / -1 !important; }
   .result button { grid-column: 2; }
 }
+
+.intro { display: grid; gap: 6px; flex: 1 1 300px; }
+.intro p { font-size: 14px; color: var(--muted-foreground); line-height: 1.5; }
+@media (max-width: 620px) {
+  .intro { display: contents; }
+  .intro p { width: 100%; order: 3; font-size: 13px; }
+  .heading :global(.button) { min-height: 42px; }
+  .tabs a { min-height: 46px; }
+  .main .stack :global(.button), .dialog :global(.button) { height: auto; min-height: 44px; line-height: 1.3; padding-block: 7px; white-space: normal; }
+  .stack :global(.text-button), .dialog :global(.text-button), .preview .play { min-height: 40px; }
+  .dialog { padding: 18px; }
+}

@@ -42,8 +42,14 @@ RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001 \
 # Bundle the provisioning CLI separately so it can run as nextjs in the slim image.
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+# COPY --chmod can apply the file mode to a newly created parent. Pre-create
+# the directory so nextjs can traverse it while the receiver stays read-only.
+RUN mkdir -p /app/scripts && chown 0:0 /app/scripts && chmod 0555 /app/scripts
 COPY --from=builder --chown=0:0 --chmod=0444 /app/.next/coach-vps.cjs ./scripts/coach-vps.cjs
 
 USER nextjs
+RUN test -s /app/scripts/coach-vps.cjs && test -r /app/scripts/coach-vps.cjs \
+    && node --check /app/scripts/coach-vps.cjs
 EXPOSE 3000
 CMD ["node", "server.js"]

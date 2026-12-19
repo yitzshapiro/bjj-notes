@@ -1,12 +1,17 @@
 import { authorizeInBrowser } from "./lib/coach-loopback";
 import { prepareForVps } from "./lib/coach-pairing";
-import { openTransfer, parseDestination } from "./lib/coach-ssh";
+import { openTransfer, parseDestination, SetupError } from "./lib/coach-ssh";
 
-const usage = `pnpm coach:connect <ssh-host> [--account NUMBER | --new]
+const usage = `pnpm coach:connect [-i KEY_PATH] <ssh-host> [--check | --repair-permissions | --account NUMBER | --new]
 
 Run on the computer with your browser after deploying BJJ Notes.
 Use the same trusted SSH destination you use to manage the VPS.
-It must already be in known_hosts and allow key-based login and docker exec.
+It must already be in known_hosts and allow docker exec.
+Use -i or --identity for your SSH key. Answer OpenSSH prompts in Terminal.
+Example: pnpm coach:connect -i ~/.ssh/your_key user@your-vps
+Append --check to verify SSH, Docker and the receiver without opening a browser.
+Use --repair-permissions to fix the known read-only scripts directory in the running
+container (0444 to 0555 as container root), then connect as the normal app user.
 The default reconnects your active account, or starts a first sign-in.
 Use --account with the number in Coach settings, or --new for another account.`;
 
@@ -17,11 +22,21 @@ async function main(argv: string[]) {
   }
   let failure = usage;
   try {
-    const { host } = parseDestination(argv);
-    console.log("Checking the BJJ Notes container on your VPS…");
+    const { host, repair } = parseDestination(argv);
+    if (repair)
+      console.log(
+        "Checking /app/scripts as container root. Only the known 0444 directory will change to 0555.",
+      );
+    console.log("Checking BJJ Notes on your VPS. Answer any OpenSSH prompts in Terminal.");
     failure =
       "Couldn’t prepare the VPS. Check the deployed image, trusted SSH host, Docker access and account number.";
     const remote = await openTransfer(argv);
+    if (!remote) {
+      console.log(
+        "SSH, Docker and the Coach receiver are ready. Run the command without --check to connect ChatGPT.",
+      );
+      return;
+    }
     try {
       failure = "Couldn’t finish ChatGPT authorization. Check your plan permissions and try again.";
       await authorizeInBrowser(
@@ -40,12 +55,12 @@ async function main(argv: string[]) {
         },
         remote.signal,
       );
-      console.log("Connected. Reload BJJ Notes and check Train → Coach settings. Select Use plan if needed.");
+      console.log("Connected. Reload BJJ Notes and open Coach. Select Use plan in Coach settings if needed.");
     } finally {
       remote.close();
     }
-  } catch {
-    console.error(failure);
+  } catch (error) {
+    console.error(error instanceof SetupError ? error.message : failure);
     process.exitCode = 1;
   }
 }

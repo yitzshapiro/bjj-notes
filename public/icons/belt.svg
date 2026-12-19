@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Ivory jiu-jitsu belt on jade">
+  <defs>
+    <linearGradient id="jade" x1="0" y1="0" x2=".72" y2="1">
+      <stop stop-color="#106153"/>
+      <stop offset=".63" stop-color="#073c35"/>
+      <stop offset="1" stop-color="#052f2d"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".36" cy=".16" r=".7">
+      <stop stop-color="#46d69f" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#46d69f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ivory" x1=".2" y1="0" x2=".7" y2="1">
+      <stop stop-color="#fffff4"/>
+      <stop offset=".6" stop-color="#fbf5dd"/>
+      <stop offset="1" stop-color="#e1dcc3"/>
+    </linearGradient>
+    <linearGradient id="tails" x1=".5" y1="0" x2=".5" y2="1">
+      <stop stop-color="#a6b19d"/>
+      <stop offset=".36" stop-color="#f5efd7"/>
+      <stop offset="1" stop-color="#fff9e9"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1=".5" x2="1" y2=".5">
+      <stop stop-color="#fefbea"/>
+      <stop offset=".74" stop-color="#f8f2da"/>
+      <stop offset="1" stop-color="#d0d0b7"/>
+    </linearGradient>
+    <linearGradient id="gi" x1=".2" y1="0" x2=".6" y2="1">
+      <stop stop-color="#36ad87"/>
+      <stop offset="1" stop-color="#15866c"/>
+    </linearGradient>
+    <path id="tail" d="M260 326L317 308Q358 346 417 365Q425 367 421 376L397 430Q394 436 386 433Q313 401 260 326Z"/>
+    <clipPath id="trim"><use href="#tail"/></clipPath>
+    <!-- Pixel-aligned alternative for the 16 px favicon frame. -->
+    <g id="mini" transform="scale(32)">
+      <path fill="#249877" d="M1.5 6L2.6 3.4L4.4 6ZM14.5 6L13.4 3.4L11.6 6Z"/>
+      <path fill="#fff8e5" d="M3 2.2L5.1 1L7.45 4.3L6.2 6H5.3ZM10.9 1L13 2.2L10.7 6H7.3Z"/>
+      <path fill="#fff8e5" d="M1 6.9L5.5 7L5 8L5.35 9.5L1 9ZM15 6.9L10.5 7L11 8L10.65 9.5L15 9Z"/>
+      <path fill="#fff8e5" d="M6 7.4L7.2 6.7L10 7.9L9.35 10L6.25 8.7ZM6 10L7.6 10.5Q6.1 13.3 3.5 14.7L2.2 12.55Q4.4 11.45 6 10ZM10 10L8.4 10.5Q9.9 13.3 12.7 14.7L13.9 12.3Q11.6 11.5 10 10Z"/>
+      <path fill="#ffb650" stroke="#112a27" stroke-width=".28" d="M11.8 11.05L13.1 11.7L11.8 14.2L10.55 13.4Z"/>
+    </g>
+  </defs>
+  <rect width="512" height="512" fill="url(#jade)"/>
+  <rect width="512" height="512" fill="url(#light)"/>
+  <g id="uniform">
+    <!-- Gi and overlapping lapels -->
+    <g fill="url(#gi)">
+      <path id="shoulder" d="M78 193L93 146Q99 133 111 128L161 205Q110 201 78 193Z"/>
+      <use href="#shoulder" transform="translate(512 0) scale(-1 1)"/>
+    </g>
+    <g fill="url(#ivory)">
+      <path d="M117 109Q113 101 121 97L176 68Q182 65 186 71L246 157L212 205H180Z"/>
+      <path d="M326 71Q330 65 336 68L391 97Q399 101 395 109L332 205H231Z"/>
+    </g>
+    <!-- Wrap -->
+    <g fill="url(#fold)">
+      <path id="belt" d="M64 217Q64 208 74 210Q127 222 196 222L174 248L192 297Q122 296 73 284Q64 282 64 272Z"/>
+      <use href="#belt" transform="translate(512 0) scale(-1 1)"/>
+    </g>
+    <!-- Belt tails and rank bar -->
+    <path fill="url(#tails)" d="M195 309L248 326Q207 390 135 432Q127 437 123 429L93 381Q88 374 97 370Q150 345 195 309Z"/>
+    <use href="#tail" fill="url(#tails)"/>
+    <g id="stitch" stroke="#c2c2a9" fill="none" stroke-width="3" stroke-linecap="round">
+      <path d="M135 104L197 197M377 104L315 197M143 99L207 195M369 99L305 195"/>
+      <g opacity=".65">
+        <path id="seam" d="M75 223Q137 234 178 234M75 272Q133 284 174 284"/>
+        <use href="#seam" transform="translate(512 0) scale(-1 1)"/>
+        <path d="M106 379Q164 350 199 323M134 418Q193 380 232 330M277 331Q318 384 388 419M312 323Q356 360 409 376"/>
+      </g>
+    </g>
+    <g clip-path="url(#trim)">
+      <path fill="#172c29" d="M369 324L416 348L365 447L308 412Z"/>
+      <path fill="none" stroke="#ffb550" stroke-width="11" d="M386 325L327 416M406 333L349 427"/>
+    </g>
+    <!-- Angular knot -->
+    <g fill="#d9d8bd">
+      <path d="M251 222H287Q292 222 296 226L316 255Z"/>
+      <path d="M196 263L261 309H223Q215 309 213 303Z"/>
+    </g>
+    <path fill="url(#ivory)" d="M194 244L216 218Q220 213 227 216L310 261Q316 264 313 271L293 307Q289 314 282 309L196 255Q189 251 194 244Z"/>
+  </g>
+</svg>

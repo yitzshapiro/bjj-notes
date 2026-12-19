@@ -27,12 +27,26 @@ BJJ Notes does not upload, rename, move, edit, or delete anything in Google Driv
 Existing installations need [migration 0007](drizzle/0007_training.sql) before using the updated app. Check the configured database before running `pnpm db:migrate`. The migration creates training records and links hits to their journal session. Existing hits are preserved. No video reimport or retranscription is required.
 
 1. **Today** shows a pinned objective first, then recurring problems, Focus or an available plan step. Edit the cue and mat test to fit class. Tap an outcome after training to prefill the journal.
-2. **Coach** searches indexed transcripts and tagged divisions. Ask “They keep pulling their elbow out of my shoulder crunch” and play the relevant moments inline. Video notes are optional. With AI enabled, **Build a lesson** adds source-linked coaching points and a suggested partner drill. **Train this next** replaces the current objective and keeps the referenced clips.
+2. **Coach** opens a conversation at `/coach`. Type or dictate a question about a round. With AI enabled, the reply streams in as Markdown. Tap a timestamp to see its source, play the clip or compare it with your roll. Use the goal button to put the cue, drill and linked clips on **Today**. Library-only mode finds clips without AI.
 3. **Journal** accepts text, keyboard dictation or browser speech recognition where available. Review suggested outcomes, adjust the date and context, and optionally link each result to My Game. AI analysis runs only when requested. Saving a session records one hit for each linked technique that worked. Deleting a session removes its linked hits. Undoing a hit in My Game leaves the journal as written.
 4. **Review** pauses a clip at a decision. Predict the response, reveal it and grade yourself. Four starter questions appear when the associated files match unique library titles. Choose **Quiz here** or **Compare** in the study player to use the current timestamp. **Side by side** pairs a Drive instructional with a Drive or device recording. Local media stays on the device and must be selected again when reopening the comparison.
 5. **My Game** includes a map. Add a position, then a branch for each partner reaction. Attach a technique, timestamped lessons, external HTTPS links or a correction. Unanswered branches become gaps that can be opened in Coach.
 
 Trends cover the latest 12 sessions against resistance. Each topic counts once per session. A success takes precedence over a miss, and a miss takes precedence over no opportunity. Drilling is excluded. These are self-reported session outcomes, not a count of individual attempts.
+
+### Asking Coach
+
+Describe a position and what your partner did, for example “They keep pulling their elbow out of my shoulder crunch.” Tap a suggestion to edit it before sending. Follow up in the same chat or use **New chat** to start over. The square button stops a reply. Draft answers cannot be saved as goals.
+
+Coach reopens your most recently updated conversation. Sign in with the same Google account on another device and open **Chats** to search by the first question, pick up a thread or delete it. The current conversation checks for changes when you return to the tab. Opening a question from Training or Journal starts a fresh chat.
+
+Wait for **Saved to Chats** before switching devices. If a save fails, **Retry save** keeps the answer without asking Coach again. If a different device has already replied or deleted the chat, you can save just your new question and answer as a separate conversation.
+
+The app stores completed exchanges, library search results, source excerpts (including matching notes when enabled), provider IDs and context choices in the existing `training_items` table. No further migration is needed after 0007. Drafts and unfinished replies stay out of history. Earlier tab-only conversations cannot be recovered after refresh. Confirming deletion clears the conversation and account association, leaving an empty record with the random chat ID to block delayed saves. Drive videos, separately saved goals and original notes are unaffected.
+
+### Home screen
+
+The web app manifest launches **Training** and includes shortcuts to **Coach** and the journal. The favicon and Apple, Android and maskable launcher icons come from [the belt illustration](public/icons/belt.svg). Run `pnpm exec tsx scripts/generate-icons.ts` after editing the illustration. Google sign-in, Drive playback and coaching need a connection.
 
 ### OpenAI connection
 
@@ -40,23 +54,32 @@ Library search works without an AI provider. Google sign-in still controls acces
 
 #### Personal VPS
 
-1. Deploy the updated Docker image **and** Compose file. The existing `bjj-deploy` script pulls from Git, so the changes must be on the VPS checkout's upstream branch first. Keep the same Compose project name to reuse the volume.
-2. On your Mac, open Terminal in this project with dependencies installed (`pnpm install`). Replace `user@your-vps` with your existing SSH alias or login. Use a trusted host already in `known_hosts` with key-based, noninteractive access to `docker exec` on the `bjj-notes` container. For a custom port, configure an SSH alias.
+1. Deploy the updated Docker image containing the ChatGPT receiver **and** the Compose file. The existing `bjj-deploy` script pulls from Git, so the changes must be on the VPS checkout's upstream branch first. Keep the same Compose project name to reuse the volume.
+2. Open Terminal in this project on your Mac with dependencies installed (`pnpm install`). Replace `user@your-vps` with your SSH login or alias. The host key must already be trusted in `known_hosts`, and your login must be able to run `docker exec` on the `bjj-notes` container. For a custom port, use an SSH alias.
 
    ```sh
    pnpm coach:connect user@your-vps
    ```
 
-3. Check the server name in the browser, choose **Continue with ChatGPT** and approve the account and workspace you want. Keep Terminal open until it confirms the connection. The helper uses a temporary callback on `127.0.0.1` on your Mac. You don't need a local copy of the website running, a new public port, or a token to paste.
-4. Reload the hosted app. Open **Train → Coach settings** and select **Use plan** if the plan isn't already in use.
+   If you normally use `ssh -i`, put `-i` or `--identity` and the same key path before the host. This example checks SSH, Docker and the deployed receiver without opening a browser or starting OAuth, then connects.
 
-Run the same command to reconnect the active account. For a particular account, append `--account 1` using the number shown in Coach settings. Use `--new` to add another account. If setup fails before the browser opens, check the deployed version, SSH trust, key availability and Docker access. Both computers need outbound access to OpenAI.
+   ```sh
+   pnpm coach:connect -i ~/.ssh/your_key user@your-vps --check
+   pnpm coach:connect -i ~/.ssh/your_key user@your-vps
+   ```
+
+3. Answer any OpenSSH password, key passphrase or keyboard-interactive prompts in Terminal. In the browser, verify the server name, choose **Continue with ChatGPT** and approve your account and workspace. Keep Terminal open until it confirms the connection. The helper handles the temporary callback on `127.0.0.1` on your Mac.
+4. Reload the hosted app. Open **Coach**, then **Coach settings** and select **Use plan** if the plan isn't already in use.
+
+Run the connection command again to reconnect the active account. For a particular account, append `--account 1` using the number shown in Coach settings. Use `--new` to add another account. Both computers need outbound access to OpenAI.
+
+If an older image blocks access to `/app/scripts`, replace `--check` with `--repair-permissions` to repair the running container and connect in one SSH session. This optional step runs a separate command as container root. It changes only the root-owned scripts directory from `0444` to `0555` after checking the receiver. The receiver itself remains read-only and runs as the app user. The repair lasts until the container is replaced. Rebuild with the corrected Dockerfile for a permanent fix. If the receiver is missing, deploy the image containing it.
 
 The helper follows [OpenAI’s self-hosted VM guidance](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms). It sends one newly approved session over SSH. Only proceed with a server and administrators you trust. The VPS refreshes tokens and keeps them with its installation ID in the private `coach_data` volume under `/var/lib/bjj-notes/coach`, scoped to the configured Google email. Ordinary container rebuilds retain the volume. Removing it (for example with `docker compose down -v`) loses the connection. Protect any volume backups as credentials.
 
 #### Local installation
 
-If the app runs on the same computer as the browser, open `http://localhost:3000` and choose **Train → Coach settings → Continue with ChatGPT**. For [local OAuth](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), the running Next.js process must be reachable on `127.0.0.1` at the same port. The account file lives under `~/.config/bjj-notes/`, scoped to the working directory and configured Google email.
+If the app runs on the same computer as the browser, open `http://localhost:3000` and choose **Coach → Coach settings → Continue with ChatGPT**. For [local OAuth](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), the running Next.js process must be reachable on `127.0.0.1` at the same port. The account file lives under `~/.config/bjj-notes/`, scoped to the working directory and configured Google email.
 
 #### Account controls and data sharing
 
@@ -64,7 +87,7 @@ Choose **Disconnect** in Coach settings to revoke the session and clear its save
 
 To use separate API billing, set `OPENAI_API_KEY` in the server environment, restart the app and select **Use API key** in Coach settings. Failed ChatGPT requests never switch to a paid key. The API key path defaults to `gpt-5.4-mini`. Set `OPENAI_MODEL` to override it. The ChatGPT path uses the requested model when visible or the first visible model in the account catalog.
 
-The coach sends the question, matching text excerpts, titles and course names to OpenAI when you request a lesson. You can also include matching video notes and results from the last four sessions. Journal analysis sends the note you choose to analyze. Responses requests set `store: false`. No Drive video or personal recording goes to OpenAI. Browser dictation may use the browser vendor’s speech service. The library-only search and automatic clip suggestions use the app database without an AI call.
+Coach sends the question, matching text excerpts, titles, course names and up to three previous exchanges in the chat to OpenAI when you request a lesson. **Context** lets you include matching video notes and results from the last four sessions. Changing provider or turning an option off stops earlier exchanges that used that context from being included. Journal analysis sends the note you choose to analyze. Responses requests set `store: false`. No Drive video or personal recording goes to OpenAI. Browser dictation may use the browser vendor’s speech service. The library-only search and automatic clip suggestions use the app database without an AI call.
 
 ## Prerequisites
 

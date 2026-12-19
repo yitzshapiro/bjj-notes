@@ -354,7 +354,7 @@ function Decision({
           );
         })}
         <Link className="button button--secondary" prefetch={false} href={branchSearch(path)}>
-          <Search size={14} />{node.gap ? "Find an answer" : "Find related clips"}
+          <Search size={14} />{node.gap ? "Ask Coach about this gap" : "Find clips with Coach"}
         </Link>
       </div>
       <div className={styles.reactions}>

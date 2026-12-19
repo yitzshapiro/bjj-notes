@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Mic, Plus, Sparkles, Square, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { type GameEntry, type HitContext, request } from "@/lib/client-api";
 import { HIT_CONTEXT_LABEL, HIT_CONTEXTS } from "@/lib/game-status";
 import { formatDate } from "@/lib/format";
@@ -16,84 +16,10 @@ import {
 } from "@/lib/training";
 import type { TrainingItem } from "@/lib/training-client";
 import { providerName } from "./coach-settings";
+import { useDictation } from "./use-dictation";
 import s from "./training.module.css";
 
-type Recognizer = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-  onresult: (event: { resultIndex: number; results: ArrayLike<{ 0: { transcript: string } }> }) => void;
-  onend: () => void;
-  onerror: () => void;
-};
-function Dictate({ append }: { append: (words: string) => void }) {
-  const active = useRef<Recognizer | null>(null);
-  const [listening, setListening] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(
-    () => () => {
-      const rec = active.current;
-      active.current = null;
-      rec?.abort();
-    },
-    [],
-  );
-  function toggle() {
-    if (active.current) {
-      active.current.stop();
-      return;
-    }
-    setError("");
-    const browser = window as Window & {
-      SpeechRecognition?: new () => Recognizer;
-      webkitSpeechRecognition?: new () => Recognizer;
-    };
-    const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-    if (!Speech) {
-      setError("Use your keyboard’s microphone to dictate on this device.");
-      return;
-    }
-    const rec = new Speech();
-    rec.lang = "en-US";
-    rec.continuous = true;
-    rec.interimResults = false;
-    rec.onresult = (e) => {
-      if (active.current !== rec) return;
-      for (let i = e.resultIndex; i < e.results.length; i++) append(e.results[i][0].transcript);
-    };
-    rec.onend = () => {
-      if (active.current === rec) {
-        active.current = null;
-        setListening(false);
-      }
-    };
-    rec.onerror = () => {
-      if (active.current === rec) {
-        setError("Couldn’t hear you. Check microphone permission or use keyboard dictation.");
-        rec.onend();
-      }
-    };
-    active.current = rec;
-    try {
-      rec.start();
-      setListening(true);
-    } catch {
-      rec.onerror();
-    }
-  }
-  return (
-    <div className={s.actions}>
-      <button type="button" className="button button--secondary" aria-pressed={listening} onClick={toggle}>
-        {listening ? <Square size={14} /> : <Mic size={14} />}
-        {listening ? "Stop listening" : "Dictate"}
-      </button>
-      <small>{error || "Dictation uses your browser’s speech service."}</small>
-    </div>
-  );
-}
+const noteLimit = 6000;
 
 function day(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -119,6 +45,11 @@ export function LogSession({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  function editNotes(value: string) {
+    setNotes(value);
+    setNotice("");
+  }
+  const dictation = useDictation(notes, editNotes, noteLimit);
   const draft = useRef<{ id: string; at: string; date: string } | null>(null);
   const suggested = suggestResults(notes).filter(
     (o) => !results.some((x) => topicKey(x.topic) === topicKey(o.topic)),
@@ -128,6 +59,7 @@ export function LogSession({
     setResults((current) => current.map((o, i) => (i === index ? { ...o, ...patch } : o)));
   }
   async function analyze() {
+    dictation.cancel();
     setBusy("analysis");
     setError("");
     setNotice("");
@@ -152,6 +84,7 @@ export function LogSession({
     }
   }
   async function commit() {
+    dictation.cancel();
     setBusy("saving");
     setError("");
     try {
@@ -197,22 +130,41 @@ export function LogSession({
           </select>
         </div>
       </div>
+      <small>
+        {provider === "library"
+          ? "Write or dictate a note and add any results you want to track before saving."
+          : "Analyze your note for suggested results, or add them yourself. Choose Save session to log them."}
+      </small>
       <textarea
         disabled={!!busy}
         className="text-area"
-        maxLength={6000}
+        maxLength={noteLimit}
         aria-label="Training notes"
         placeholder="Got swept twice from half guard. Hit a triangle. Coach reminded me to win the grip first…"
         value={notes}
         onChange={(e) => {
-          setNotes(e.target.value);
-          setNotice("");
+          dictation.cancel();
+          editNotes(e.target.value);
         }}
       />
-      <Dictate
-        key={notice === "Session saved." ? "reset" : "draft"}
-        append={(words) => setNotes((n) => (n + " " + words).trim().slice(0, 6000))}
-      />
+      <div className={s.actions}>
+        <button
+          type="button"
+          className="button button--secondary"
+          aria-pressed={dictation.listening}
+          disabled={!!busy}
+          onClick={dictation.toggle}
+        >
+          {dictation.listening ? <Square size={14} /> : <Mic size={14} />}
+          {dictation.listening ? "Stop listening" : "Dictate"}
+        </button>
+        <small role="status">
+          {dictation.error ||
+            (dictation.listening
+              ? "Listening… Typing stops dictation."
+              : "Dictation uses your browser’s speech service.")}
+        </small>
+      </div>
       {notes.trim() && (
         <div className={s.actions}>
           {provider !== "library" && (
@@ -388,7 +340,8 @@ export function JournalHistory({
               <Link
                 key={i}
                 className={"badge" + (o.outcome === "hit" ? " badge--focus" : "")}
-                href={"/train?ask=" + encodeURIComponent(o.topic)}
+                href={"/coach?ask=" + encodeURIComponent(o.topic)}
+                title={`Find clips for ${o.topic} in Coach`}
               >
                 {o.topic} · {outcomeNames[o.outcome]} ↗
               </Link>
